@@ -1,0 +1,203 @@
+
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NTSU | Project Directory</title>
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: #0d1117;
+  color: #e6edf3;
+  font-family: system-ui, sans-serif;
+}
+main {
+  max-width: 960px;
+  margin: 60px auto;
+  padding: 24px;
+}
+h1 { font-size: 36px; margin-bottom: 8px; }
+.subtitle { color: #8b949e; margin-bottom: 32px; }
+#breadcrumb {
+  color: #58a6ff;
+  margin-bottom: 18px;
+  overflow-wrap: anywhere;
+}
+#breadcrumb a {
+  color: inherit;
+  text-decoration: none;
+}
+#directory {
+  border: 1px solid #30363d;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px 20px;
+  color: #e6edf3;
+  text-decoration: none;
+  border-bottom: 1px solid #30363d;
+  overflow-wrap: anywhere;
+}
+.item:last-child { border-bottom: none; }
+.item:hover { background: #161b22; }
+.arrow { margin-left: auto; color: #8b949e; }
+.message { padding: 20px; color: #8b949e; }
+footer {
+  margin-top: 28px;
+  color: #8b949e;
+  font-size: 13px;
+}
+</style>
+</head>
+<body>
+<main>
+  <h1>NTSU</h1>
+  <div class="subtitle">Project Directory</div>
+  <nav id="breadcrumb"></nav>
+  <div id="directory">
+    <div class="message">載入中...</div>
+  </div>
+  <footer>National Taiwan Sport University · Project Directory</footer>
+</main>
+
+<script>
+const OWNER = "LU-MENG-YU";
+const REPO = "NTSU";
+const BRANCH = "main";
+
+const BASE = new URL("./", location.href);
+const API = `https://api.github.com/repos/${OWNER}/${REPO}/git/trees/${BRANCH}?recursive=1`;
+
+let files = [];
+
+const directory = document.getElementById("directory");
+const breadcrumb = document.getElementById("breadcrumb");
+
+const encodePath = path =>
+  path.split("/").map(encodeURIComponent).join("/");
+
+function folderLink(path) {
+  return "#" + encodePath(path);
+}
+
+function addItem(name, href, icon) {
+  const a = document.createElement("a");
+  a.className = "item";
+  a.href = href;
+
+  const symbol = document.createElement("span");
+  symbol.textContent = icon;
+
+  const label = document.createElement("span");
+  label.textContent = name;
+
+  const arrow = document.createElement("span");
+  arrow.className = "arrow";
+  arrow.textContent = "›";
+
+  a.append(symbol, label, arrow);
+  directory.appendChild(a);
+}
+
+function render() {
+  const path = decodeURIComponent(
+    location.hash.slice(1)
+  ).replace(/^\/+|\/+$/g, "");
+
+  const prefix = path ? path + "/" : "";
+  const folders = new Set();
+  const htmlFiles = [];
+
+  breadcrumb.replaceChildren();
+  directory.replaceChildren();
+
+  const parts = path ? path.split("/") : [];
+
+  ["NTSU", ...parts].forEach((name, i) => {
+    if (i) breadcrumb.append(" / ");
+    const a = document.createElement("a");
+    a.href = folderLink(parts.slice(0, i).join("/"));
+    a.textContent = name;
+    breadcrumb.appendChild(a);
+  });
+
+  if (path) {
+    addItem(
+      ".. 上一層",
+      folderLink(parts.slice(0, -1).join("/")),
+      "↰"
+    );
+  }
+
+  for (const file of files) {
+    if (!file.startsWith(prefix)) continue;
+
+    const remaining = file.slice(prefix.length);
+    const segments = remaining.split("/");
+
+    if (segments.length > 1) {
+      folders.add(segments[0]);
+    } else {
+      htmlFiles.push(remaining);
+    }
+  }
+
+  [...folders].sort().forEach(name => {
+    addItem(name, folderLink(prefix + name), "📁");
+  });
+
+  htmlFiles.sort().forEach(name => {
+    const url = new URL(
+      encodePath(prefix + name), BASE
+    );
+    addItem(name, url.href, "📄");
+  });
+
+  if (!folders.size && !htmlFiles.length) {
+    const msg = document.createElement("div");
+    msg.className = "message";
+    msg.textContent = "此資料夾沒有 HTML 網頁。";
+    directory.appendChild(msg);
+  }
+}
+
+async function init() {
+  try {
+    const response = await fetch(API);
+
+    if (!response.ok) {
+      throw new Error("GitHub API " + response.status);
+    }
+
+    const data = await response.json();
+
+    files = data.tree
+      .filter(item =>
+        item.type === "blob" &&
+        /\.html?$/i.test(item.path) &&
+        item.path !== "index.html" &&
+        !item.path.split("/").some(p => p.startsWith("."))
+      )
+      .map(item => item.path);
+
+    render();
+    window.addEventListener("hashchange", render);
+  } catch (error) {
+    directory.replaceChildren();
+    const msg = document.createElement("div");
+    msg.className = "message";
+    msg.textContent = "無法載入目錄：" + error.message;
+    directory.appendChild(msg);
+  }
+}
+
+init();
+</script>
+</body>
+</html>
